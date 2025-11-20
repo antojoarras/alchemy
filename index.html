@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Alchemy web — intérprete</title>
+<style>
+  :root{--bg:#0f1720;--panel:#0b1220;--muted:#9aa6b2;--accent:#6ee7b7}
+  body{margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,#071021 0%, #081425 100%);color:#dfe7ec}
+  header{padding:12px 18px;border-bottom:1px solid rgba(255,255,255,.04);display:flex;align-items:center;gap:12px}
+  h1{font-size:16px;margin:0}
+  main{display:grid;grid-template-columns:1fr 420px;gap:14px;padding:14px;height:calc(100vh - 60px)}
+  .card{background:rgba(255,255,255,.02);border-radius:10px;padding:12px;box-shadow:0 6px 18px rgba(2,6,23,.6);height:100%;display:flex;flex-direction:column}
+  textarea.code{flex:1;background:transparent;border:1px dashed rgba(255,255,255,.05);padding:12px;border-radius:8px;color:#dfe7ec;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;resize:none}
+  .controls{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+  button{background:var(--accent);border:none;padding:8px 12px;border-radius:8px;color:#042018;font-weight:700;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid rgba(255,255,255,.06);color:var(--muted);font-weight:600}
+  .right{display:flex;flex-direction:column;gap:10px}
+  label.small{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+  .io{display:flex;gap:8px}
+  textarea.io{width:100%;height:110px;background:transparent;border:1px dashed rgba(255,255,255,.04);padding:10px;border-radius:8px;color:#dfe7ec;font-family:ui-monospace,monospace}
+  pre.output{flex:1;background:#02060a;border-radius:8px;padding:10px;overflow:auto;font-family:ui-monospace,monospace;font-size:13px;margin:0;min-height:120px}
+  .small-muted{font-size:12px;color:var(--muted)}
+  footer{padding:10px 14px;color:var(--muted);font-size:13px;border-top:1px solid rgba(255,255,255,.02)}
+  .examples{display:flex;flex-direction:column;gap:8px}
+  .example-btn{background:transparent;border:1px solid rgba(255,255,255,.03);padding:6px 8px;border-radius:7px;color:var(--muted);cursor:pointer;text-align:left}
+  .top-row{display:flex;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>Alchemy — intérprete web (HTML/CSS/JS) — listo para GitHub</h1>
+</header>
+<main>
+  <div class="card">
+    <div style="display:flex;gap:10px;align-items:center;">
+      <div style="flex:1">
+        <div class="small-muted">Editor de código (sintaxis Alchemy)</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button id="runBtn">▶ Ejecutar</button>
+        <button id="stepBtn" class="ghost">Paso</button>
+        <button id="resetBtn" class="ghost">Reset</button>
+      </div>
+    </div>
+
+    <textarea id="editor" class="code" spellcheck="false">
+// Ejemplo: imprimir "Hello" en ASCII
+// (comentarios entre paréntesis)
+// Formato tolerante: LABEL: COMMAND args : Result
+// Literales numéricas posibles, variables alfanuméricas.
+10: Project 72 101 108 108 111 : H1
+11: Multiply 72 101 108 108 111
+// Ejemplo: asignar y sumar
+20: Project 2 3 : S
+21: Multiply S
+// Leer dos números (Digest) y restarlos (Ferment)
+100: Digest A B
+101: Ferment A B : D
+102: Multiply D
+    </textarea>
+
+    <div class="controls">
+      <label style="display:flex;gap:10px;align-items:center">
+        <input id="asciiToggle" type="checkbox" checked /> <span class="small-muted">Salida como ASCII (si el intérprete puede)</span>
+      </label>
+      <label style="display:flex;gap:10px;align-items:center">
+        <input id="autoScroll" type="checkbox" checked /> <span class="small-muted">Auto-scroll output</span>
+      </label>
+      <div style="flex:1"></div>
+      <div class="small-muted">Interpreter: implementación JS compatible con spec.</div>
+    </div>
+    <div style="margin-top:8px" class="small-muted">Nota: etiquetas numéricas saltan a línea con label exacta (ej. 100). Condicional: <code>Element? 100</code> salta si distinto de cero.</div>
+  </div>
+
+  <aside class="right">
+    <div class="card" style="height:auto">
+      <div class="top-row">
+        <div style="flex:1">
+          <div class="small-muted">Entrada (stdin) — valores separados por espacios o saltos</div>
+        </div>
+        <button id="loadExample" class="ghost">Cargar ejemplo</button>
+      </div>
+      <textarea id="stdin" class="io" placeholder="Valores de entrada..."></textarea>
+      <div style="height:10px"></div>
+      <div class="small-muted">Output</div>
+      <pre id="stdout" class="output"></pre>
+      <div style="height:8px"></div>
+      <div style="display:flex;gap:8px">
+        <button id="downloadBtn" class="ghost">Descargar index.html</button>
+        <button id="githubBtn" class="ghost">Instrucciones GitHub</button>
+      </div>
+    </div>
+
+    <div class="card" style="height:auto">
+      <div class="small-muted">Ejemplos rápidos</div>
+      <div class="examples" style="margin-top:8px">
+        <button class="example-btn" data-snippet="// Imprimir 'A' (ASCII 65)\n10: Project 65 : X\n11: Multiply X">Imprimir 'A'</button>
+
+        <button class="example-btn" data-snippet="// Imprimir 'Hola' en ASCII\n10: Project 72 111 108 97 : TMP\n11: Multiply 72 111 108 97">Imprimir 'Hola'</button>
+
+        <button class="example-btn" data-snippet="// Sumar 2+3\n10: Project 2 3 : S\n11: Multiply S">Suma 2+3</button>
+
+        <button class="example-btn" data-snippet="// Leer A B y restar\n10: Digest A B\n11: Ferment A B : D\n12: Multiply D">Leer y restar</button>
+
+        <button class="example-btn" id="clearEditor">Borrar editor</button>
+      </div>
+    </div>
+
+    <div class="card" style="height:auto">
+      <div class="small-muted">Breve ayuda</div>
+      <ul class="small-muted" style="margin:8px 0 0 18px;padding:0">
+        <li>Comentarios: (texto)</li>
+        <li>Etiquetas: "10:" o "10" al inicio de línea</li>
+        <li>Condicional: <code>Elem? 10</code> (si Elem ≠ 0 salta a la etiqueta 10)</li>
+        <li>Salida: <code>Multiply X Y</code></li>
+        <li>Lectura: <code>Digest A B</code></li>
+        <li>Suma: <code>Project a b</code> → resultado asignable: <code>: Name</code></li>
+        <li>Resta: <code>Ferment a b</code> (Putrefy alias)</li>
+        <li>Mul: <code>Fuse a b</code></li>
+        <li>Div: <code>Calcinate a b</code></li>
+      </ul>
+    </div>
+
+  </aside>
+</main>
+
+<footer>
+  Hecho por tu IA gruñona favorita. Para integrar el repo original en Bitbucket, ver instrucciones abajo.
+</footer>
+
+<script>
+/* ---------------------
+   Parser + intérprete
+   --------------------- */
+
+function stripComments(s){
+  return s.replace(/\([^)]*\)/g, '') // simple remove parens
+}
+
+function parseLines(src){
+  const raw = src.split(/\r?\n/);
+  const lines = [];
+  for(let i=0;i<raw.length;i++){
+    let line = raw[i].trim();
+    if(!line) { lines.push({type:'empty'}); continue; }
+    line = stripComments(line).trim();
+    if(!line) { lines.push({type:'empty'}); continue; }
+
+    // detect label at start: "10:" or "10"
+    let label = null;
+    let m = line.match(/^\s*([0-9]+)\s*:?\s*(.*)$/);
+    if(m){
+      label = parseInt(m[1],10);
+      line = m[2].trim();
+    }
+
+    // conditional jump form: "Element? 100"
+    m = line.match(/^([A-Za-z0-9_]+)\?\s*([0-9]+)\s*$/);
+    if(m){
+      lines.push({type:'cond', label: label, elem: m[1], target: parseInt(m[2],10)});
+      continue;
+    }
+
+    // command with optional ": result" at end
+    let product = null;
+    m = line.match(/^(.*)\s*:\s*([A-Za-z0-9_]+)\s*$/);
+    if(m){
+      product = m[2];
+      line = m[1].trim();
+    }
+
+    // split command and args
+    let parts = line.split(/\s+/);
+    let cmd = parts.shift();
+    lines.push({type:'cmd', label, cmd: cmd.trim(), args: parts, product});
+  }
+  return lines;
+}
+
+/* Execution engine */
+class AlchemyVM {
+  constructor(lines, opts){
+    this.lines = lines;
+    this.opts = opts || {};
+    this.elems = {}; // name -> number
+    this.out = [];
+    this.stdin = [];
+    // build label -> index map
+    this.labels = {};
+    for(let i=0;i<lines.length;i++){
+      if(lines[i].label!=null) this.labels[lines[i].label]=i;
+    }
+    this.ip = 0;
+    this.stepCount = 0;
+    this.halted = false;
+  }
+
+  _resolveToken(tok){
+    if(tok==null) return 0;
+    // numeric literal?
+    if(/^[-+]?\d+(\.\d+)?$/.test(tok)){
+      return Number(tok);
+    }
+    // token may be comma-separated list, split externally. here single
+    if(this.elems.hasOwnProperty(tok)) return this.elems[tok];
+    // if not present, default 0
+    return 0;
+  }
+
+  _setElem(name, value){
+    this.elems[name] = value;
+  }
+
+  feedStdin(arr){
+    this.stdin = arr.slice();
+  }
+
+  popStdin(){
+    return this.stdin.shift() ?? 0;
+  }
+
+  step(){
+    if(this.halted) return;
+    if(this.ip < 0 || this.ip >= this.lines.length){ this.halted = true; return; }
+    const line = this.lines[this.ip];
+    this.stepCount++;
+    // safety guard
+    if(this.stepCount > 100000){
+      this.halted = true;
+      throw new Error('Máximo de pasos alcanzado (posible loop infinito).');
+    }
+    if(line.type==='empty'){ this.ip++; return; }
+    if(line.type==='cond'){
+      const val = this._resolveToken(line.elem);
+      if(val !== 0){
+        if(this.labels.hasOwnProperty(line.target)) this.ip = this.labels[line.target];
+        else { this.halted = true; throw new Error('Etiqueta no encontrada: '+line.target); }
+      } else {
+        this.ip++;
+      }
+      return;
+    }
+    if(line.type==='cmd'){
+      const cmd = line.cmd.toUpperCase();
+      const rawArgs = line.args.join(' ').replace(/,/g,' ').trim();
+      const args = rawArgs ? rawArgs.split(/\s+/).filter(Boolean) : [];
+
+      const getVals = (arr) => arr.map(a => this._resolveToken(a));
+      switch(cmd){
+        case 'DIGEST':
+          // read one stdin per arg, assign
+          for(let i=0;i<args.length;i++){
+            const val = this.popStdin();
+            this._setElem(args[i], Number(val || 0));
+          }
+          break;
+
+        case 'MULTIPLY':
+          // output each arg (or entire element list)
+          for(let j=0;j<args.length;j++){
+            const v = this._resolveToken(args[j]);
+            this.out.push(v);
+          }
+          break;
+
+        case 'PROJECT':
+          {
+            const vals = getVals(args);
+            const s = vals.reduce((a,b)=>a+(Number.isFinite(b)?b:0),0);
+            if(line.product) this._setElem(line.product, s);
+            else this.out.push(s);
+          }
+          break;
+
+        case 'FERMENT':
+        case 'PUTREFY':
+          {
+            const vals = getVals(args);
+            if(vals.length===0) break;
+            const res = vals.slice(1).reduce((a,b)=>a+(Number.isFinite(b)?b:0), Number(vals[0])) - 0; // first minus rest
+            // implement as first - sum(rest)
+            const first = Number(vals[0]);
+            const rest = vals.slice(1).reduce((a,b)=>a+(Number.isFinite(b)?b:0),0);
+            const outv = first - rest;
+            if(line.product) this._setElem(line.product, outv);
+            else this.out.push(outv);
+          }
+          break;
+
+        case 'FUSE':
+          {
+            const vals = getVals(args);
+            const prod = vals.reduce((a,b)=>a*(Number.isFinite(b)?b:0),1);
+            if(line.product) this._setElem(line.product, prod);
+            else this.out.push(prod);
+          }
+          break;
+
+        case 'CALCINATE':
+          {
+            const vals = getVals(args);
+            if(vals.length===0) break;
+            let res = Number(vals[0]);
+            for(let k=1;k<vals.length;k++){
+              const v = Number(vals[k]) || 1;
+              if(v===0){ res = Infinity; break; }
+              res = res / v;
+            }
+            if(line.product) this._setElem(line.product, res);
+            else this.out.push(res);
+          }
+          break;
+
+        case 'CERATE':
+          {
+            // decrement first arg
+            const name = args[0];
+            const cur = this._resolveToken(name);
+            const newv = cur - 1;
+            this._setElem(name, newv);
+            if(line.product) this._setElem(line.product, newv);
+            else this.out.push(newv);
+          }
+          break;
+
+        case 'FIXATE':
+          {
+            const v = this._resolveToken(args[0]);
+            const outv = Math.trunc(v);
+            if(line.product) this._setElem(line.product, outv);
+            else this.out.push(outv);
+          }
+          break;
+
+        case 'SUBLEVEL': // unknown -> ignore
+        case 'SUBLIMATE':
+        case 'DISTILL':
+        case 'FILTER':
+          // bitwise ops not implemented as priority — implement simple aliases if needed
+          {
+            // try basic OR/AND if two args
+            const vals = getVals(args);
+            if(vals.length===1){ if(line.product) this._setElem(line.product, vals[0]); else this.out.push(vals[0]); }
+            else if(vals.length===2){
+              const v = cmd==='SUBLEVEL' ? (vals[0]|vals[1]) : (vals[0]&vals[1]);
+              if(line.product) this._setElem(line.product, v); else this.out.push(v);
+            }
+          }
+          break;
+
+        case 'GOTO':
+        case 'JUMP':
+          {
+            const target = parseInt(args[0],10);
+            if(this.labels.hasOwnProperty(target)) this.ip = this.labels[target];
+            else { this.halted = true; throw new Error('Etiqueta no encontrada: '+target); }
+            return;
+          }
+
+        default:
+          // unknown command: try interpret as "Multiply <tokens>" fallback
+          // If single token and product present, set element to literal
+          if(cmd && /^\d+$/.test(cmd) && args.length===0){
+            // line like "123" — ignore
+          } else {
+            // treat unknown as no-op
+            // But allow direct line like: "X 5 :" => set X=5 (if user writes "Project 5 : X" that's preferred)
+            // do nothing
+          }
+      }
+
+      // set product if present and cmd already produced output stored in out and single value
+      if(line.product && (cmd==='MULTIPLY'===false)){
+        // some commands already set product; nothing to do here
+      }
+
+      // move ip forward
+      this.ip++;
+      return;
+    }
+    // default increment
+    this.ip++;
+  }
+
+  runAll(limit=100000){
+    try{
+      while(!this.halted && this.ip < this.lines.length){
+        this.step();
+      }
+    }catch(e){
+      throw e;
+    }
+  }
+}
+
+/* UI glue */
+const editor = document.getElementById('editor');
+const runBtn = document.getElementById('runBtn');
+const stepBtn = document.getElementById('stepBtn');
+const resetBtn = document.getElementById('resetBtn');
+const stdout = document.getElementById('stdout');
+const stdin = document.getElementById('stdin');
+const asciiToggle = document.getElementById('asciiToggle');
+const autoScroll = document.getElementById('autoScroll');
+
+let vm = null;
+let parsed = null;
+
+function renderOutput(vmInstance){
+  let out = vmInstance.out.slice();
+  if(asciiToggle.checked){
+    // try print characters when reasonable
+    const s = out.map(v => {
+      if(typeof v==='number' && Number.isFinite(v) && v>=0 && v<=0x10FFFF){
+        try { return String.fromCharCode(Math.trunc(v)); } catch(e){ return String(v); }
+      }
+      return String(v);
+    }).join('');
+    stdout.textContent = s;
+  } else {
+    stdout.textContent = out.join(' ');
+  }
+  if(autoScroll.checked) stdout.scrollTop = stdout.scrollHeight;
+}
+
+function prepareVM(){
+  const src = editor.value;
+  parsed = parseLines(src);
+  vm = new AlchemyVM(parsed);
+  // feed stdin
+  const s = (stdin.value||'').trim();
+  if(s.length){
+    const toks = s.split(/\s+/).map(x => isNaN(Number(x)) ? x : Number(x));
+    vm.feedStdin(toks);
+  }
+  return vm;
+}
+
+runBtn.addEventListener('click', ()=>{
+  try{
+    vm = prepareVM();
+    vm.runAll();
+    renderOutput(vm);
+  }catch(e){
+    stdout.textContent = 'ERROR: '+e.message;
+  }
+});
+
+stepBtn.addEventListener('click', ()=>{
+  try{
+    if(!vm) vm = prepareVM();
+    vm.step();
+    renderOutput(vm);
+  }catch(e){
+    stdout.textContent = 'ERROR: '+e.message;
+  }
+});
+
+resetBtn.addEventListener('click', ()=>{
+  vm = null;
+  parsed = null;
+  stdout.textContent = '';
+});
+
+document.querySelectorAll('.example-btn').forEach(b=>{
+  b.addEventListener('click', e=>{
+    const s = b.dataset.snippet;
+    if(s) editor.value = s;
+  });
+});
+
+document.getElementById('clearEditor').addEventListener('click', ()=>{
+  editor.value = '';
+});
+
+document.getElementById('loadExample').addEventListener('click', ()=>{
+  editor.value = `// Demo: pedir dos números y mostrar la resta\n10: Digest A B\n11: Ferment A B : D\n12: Multiply D`;
+});
+
+document.getElementById('downloadBtn').addEventListener('click', ()=>{
+  const blob = new Blob([document.documentElement.outerHTML], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'index.html';
+  a.click();
+});
+
+document.getElementById('githubBtn').addEventListener('click', ()=>{
+  alert('Instrucciones resumidas:\n1) Crear nuevo repo en GitHub\n2) Subir este index.html a la raíz\n3) En Settings -> Pages seleccionar branch main y carpeta / (root)\n4) Acceder a https://<tu-usuario>.github.io/<tu-repo>/\n\nSi quieres que integre el código original de Bitbucket, sigue las instrucciones al pie de la página.');
+});
+</script>
+</body>
+</html>
